@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Rules</h1>
+<p class="muted">If a transaction's description contains the pattern, it gets the category. Longer patterns win, so
+“UBER EATS” → Eating out beats “UBER” → Travel. Hand-set categories are never overwritten.</p>
+
+<div class="card">
+  <h2>Add rule</h2>
+  <form method="post" action="/rules" class="inline-form">
+    <label>Description contains <input name="pattern" value="{{ prefill.pattern }}" required placeholder="e.g. TESCO"></label>
+    <label>Category
+      <select name="category_id" required>
+        {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if prefill.category_id == c.id|string }}>{{ c.name }}</option>{% endfor %}
+      </select></label>
+    <label>Direction
+      <select name="direction">
+        {% for v, l in [('any','Any'),('out','Money out'),('in','Money in')] %}<option value="{{ v }}" {{ 'selected' if prefill.direction == v }}>{{ l }}</option>{% endfor %}
+      </select></label>
+    <label>Only account
+      <select name="account_id"><option value="">Any</option>{% for a in accounts %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
+    <details class="small"><summary>advanced</summary>
+      <label class="check"><input type="checkbox" name="is_regex" value="1"> regex</label>
+      <label>Priority <input type="number" name="priority" value="0" style="width:5em"></label>
+      <label class="check"><input type="checkbox" name="overwrite" value="1"> also re-categorise already-categorised (non hand-set) rows</label>
+    </details>
+    <button>Add rule</button>
+  </form>
+  <p class="muted small">Tip: add one for each income source, e.g. your employer's payroll name → Salary, the university → Stipend, and for transfers between your own accounts → Transfer.</p>
+</div>
+
+<div class="card">
+  <div class="row-between"><h2>All rules ({{ rules|length }})</h2>
+    <form method="post" action="/rules/reapply"><button class="secondary small">Re-apply to all</button></form></div>
+  <table>
+    {% for r in rules %}
+    <tr>
+      <td><code>{{ r.pattern }}</code>{% if r.is_regex %} <small>regex</small>{% endif %}</td>
+      <td>{{ r.category_name }}</td>
+      <td class="small muted">{{ r.direction if r.direction != 'any' }} {{ r.account_name or '' }}{% if r.priority %} p{{ r.priority }}{% endif %}</td>
+      <td><form method="post" action="/rules/{{ r.id }}/delete"><button class="link danger">delete</button></form></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

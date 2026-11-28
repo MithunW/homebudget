@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="narrow card">
+  <h1>Add a transaction</h1>
+  <p class="muted small">For cash, one-off income, or anything not in a bank export.</p>
+  <form method="post" action="/transactions/new" class="stack">
+    <label>Date <input type="date" name="tx_date" value="{{ today }}" required></label>
+    <label>Description <input name="description" required placeholder="e.g. Market cash, Freelance payment"></label>
+    <div class="inline-form">
+      <label>Amount (£) <input name="amount" inputmode="decimal" required placeholder="12.50"></label>
+      <label>Direction
+        <select name="direction"><option value="out">Money out</option><option value="in">Money in</option></select></label>
+    </div>
+    <label>Account
+      <select name="account_id">{% for a in accounts if not a.archived %}<option value="{{ a.id }}" {{ 'selected' if a.name == 'Cash / manual' }}>{{ a.name }}</option>{% endfor %}</select></label>
+    <label>Category
+      <select name="category_id"><option value="">Auto (by rules)</option>
+        {% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></label>
+    <button>Add</button>
+  </form>
+</div>
+{% endblock %}

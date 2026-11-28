@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Settings</h1>
+
+<div class="card">
+  <h2>Accounts</h2>
+  <p class="muted small"><b>Flip sign</b>: tick if the bank's CSV shows purchases as positive numbers (Amex does). The import preview warns you if this looks wrong.</p>
+  <table>
+    {% for a in accounts %}
+    <tr><td colspan="2">
+      <form method="post" action="/accounts/{{ a.id }}" class="inline-form compact">
+        <input name="name" value="{{ a.name }}" required>
+        <select name="kind"><option value="current" {{ 'selected' if a.kind == 'current' }}>Current/savings</option><option value="credit" {{ 'selected' if a.kind == 'credit' }}>Credit card</option></select>
+        <label class="check"><input type="checkbox" name="flip_sign" value="1" {{ 'checked' if a.flip_sign }}> flip sign</label>
+        <label class="check"><input type="checkbox" name="archived" value="1" {{ 'checked' if a.archived }}> archived</label>
+        <small class="muted">{{ counts.get(a.id, 0) }} tx</small>
+        <button class="small secondary">Save</button>
+      </form>
+    </td></tr>
+    {% endfor %}
+  </table>
+  <form method="post" action="/accounts" class="inline-form compact">
+    <input name="name" placeholder="New account, e.g. Lloyds (wife)" required>
+    <select name="kind"><option value="current">Current/savings</option><option value="credit">Credit card</option></select>
+    <label class="check"><input type="checkbox" name="flip_sign" value="1"> flip sign</label>
+    <button class="small">Add account</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Categories</h2>
+  <p class="muted small"><b>Transfer</b> categories are left out of income and spending (card payments, moving money between your own accounts, into savings/ISA).</p>
+  <table>
+    {% for c in categories %}
+    <tr><td>
+      <form method="post" action="/categories/{{ c.id }}" class="inline-form compact">
+        <input name="name" value="{{ c.name }}" required>
+        <select name="kind">{% for k in ['expense','income','transfer'] %}<option {{ 'selected' if c.kind == k }}>{{ k }}</option>{% endfor %}</select>
+        <button class="small secondary">Save</button>
+      </form></td>
+      <td><form method="post" action="/categories/{{ c.id }}/delete" onsubmit="return confirm('Delete {{ c.name }}? Its transactions become uncategorised.')"><button class="link danger">delete</button></form></td>
+    </tr>
+    {% endfor %}
+  </table>
+  <form method="post" action="/categories" class="inline-form compact">
+    <input name="name" placeholder="New category" required>
+    <select name="kind"><option>expense</option><option>income</option><option>transfer</option></select>
+    <button class="small">Add category</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Logins</h2>
+  <p>{% for u in users %}<code>{{ u.username }}</code>{{ ', ' if not loop.last }}{% endfor %}</p>
+  <form method="post" action="/users" class="inline-form compact">
+    <input name="username" placeholder="username" required>
+    <input name="password" type="password" placeholder="password (8+)" minlength="8" required>
+    <button class="small">Add login</button>
+  </form>
+  <h3>Change my password</h3>
+  <form method="post" action="/password" class="inline-form compact">
+    <input name="current" type="password" placeholder="current" required>
+    <input name="new" type="password" placeholder="new (8+)" minlength="8" required>
+    <button class="small secondary">Change</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Data</h2>
+  <p><a href="/export.csv">Download everything as CSV</a></p>
+</div>
+{% endblock %}

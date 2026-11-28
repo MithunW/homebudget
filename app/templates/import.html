@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Import</h1>
+<div class="card">
+  <form method="post" action="/import" enctype="multipart/form-data" class="stack">
+    <label>Account
+      <select name="account_id" required>{% for a in accounts if not a.archived %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></label>
+    <label>CSV file <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label class="check"><input type="checkbox" name="use_category_column" value="1">
+      Use the file's Category column (only for migrating your old spreadsheet — not for bank exports)</label>
+    <button>Upload &amp; preview</button>
+  </form>
+  <p class="muted small">Nothing is saved until you confirm on the next screen. Overlapping date ranges are fine — rows already imported are skipped.</p>
+</div>
+
+<div class="card">
+  <h2>Where to get the CSV</h2>
+  <ul class="small">
+    <li><b>Lloyds</b> — Internet banking (desktop site) → account → <i>Export</i> / <i>Download transactions</i> → CSV, pick dates.</li>
+    <li><b>Amex</b> — americanexpress.co.uk → Statements &amp; Activity → <i>Download</i> → CSV.</li>
+    <li><b>Barclaycard</b> — Barclaycard online servicing → Transactions → <i>Export</i> / <i>Download</i> → CSV.</li>
+  </ul>
+  <p class="muted small">Menu names move around; the app finds columns by their headers, so the exact layout doesn't matter.
+    Overlap each download by a few days with the previous one so nothing is missed.</p>
+</div>
+
+<div class="card">
+  <h2>Recent imports</h2>
+  <table>
+    {% for i in history %}
+    <tr>
+      <td>{{ i.imported_at[:16] }}<br><small class="muted">{{ i.imported_by or '' }}</small></td>
+      <td>{{ i.account_name }}<br><small class="muted">{{ i.filename }}</small></td>
+      <td class="num">+{{ i.added }} <small class="muted">({{ i.skipped }} dup)</small></td>
+      <td><form method="post" action="/imports/{{ i.id }}/undo" onsubmit="return confirm('Remove the {{ i.added }} transactions from this import?')"><button class="link danger">undo</button></form></td>
+    </tr>
+    {% else %}<tr><td class="muted">None yet.</td></tr>{% endfor %}
+  </table>
+</div>
+{% endblock %}

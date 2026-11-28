@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="narrow card">
+  <h1>First-time setup</h1>
+  <p class="muted">Create your login. You can add your partner's login afterwards in Settings.</p>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="/setup" class="stack">
+    <label>Username <input name="username" required autofocus></label>
+    <label>Password (8+ characters) <input name="password" type="password" minlength="8" required></label>
+    <button>Create account</button>
+  </form>
+</div>
+{% endblock %}

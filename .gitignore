@@ -1,0 +1,18 @@
+# Local data: the SQLite DB holds real bank transactions. Never commit it.
+data/
+*.db
+*.db-wal
+*.db-shm
+secret.key
+backups/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

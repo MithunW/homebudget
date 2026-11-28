@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row-between">
+  <h1>Transactions</h1>
+  <a class="button" href="/transactions/new">+ Add manually</a>
+</div>
+
+<form method="get" class="card filters">
+  <label>From <input type="date" name="start" value="{{ filters.start }}"></label>
+  <label>To <input type="date" name="end" value="{{ filters.end }}"></label>
+  <label>Account
+    <select name="account"><option value="">All</option>
+      {% for a in accounts %}<option value="{{ a.id }}" {{ 'selected' if filters.account == a.id|string }}>{{ a.name }}</option>{% endfor %}
+    </select></label>
+  <label>Category
+    <select name="category"><option value="">All</option>
+      <option value="none" {{ 'selected' if filters.category == 'none' }}>— Uncategorised —</option>
+      {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if filters.category == c.id|string }}>{{ c.name }}</option>{% endfor %}
+    </select></label>
+  <label>Search <input name="q" value="{{ filters.q }}" placeholder="e.g. tesco"></label>
+  <button>Filter</button>
+  <a href="/transactions" class="small">clear</a>
+</form>
+
+<p class="muted small">{{ rows|length }} shown{% if rows|length == 1000 %} (limit — narrow the filter){% endif %} · net {{ total|money(true) }}.
+Changing a category here locks it, so rules won't overwrite it.</p>
+
+<div class="card tight">
+<table class="tx">
+  <thead><tr><th>Date</th><th>Description · category</th><th class="num">Amount</th><th></th></tr></thead>
+  {% for t in rows %}
+  <tr class="{{ 'uncat' if not t.category_id }} {{ 'transfer' if t.category_kind == 'transfer' }}">
+    <td class="nowrap">{{ t.date|nice_date }}<br><small class="muted">{{ t.account_name }}</small></td>
+    <td>{{ t.description }}
+      {% if t.note %}<br><small class="note">{{ t.note }}</small>{% endif %}
+      {% if not t.import_id and t.created_by %}<small class="muted"> · added by {{ t.created_by }}</small>{% endif %}
+      <form method="post" action="/transactions/{{ t.id }}/category" class="catform">
+        <input type="hidden" name="next" value="{{ here }}">
+        <select name="category_id" onchange="this.form.submit()">
+          <option value="">— none —</option>
+          {% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if t.category_id == c.id }}>{{ c.name }}</option>{% endfor %}
+        </select>
+        {% if t.category_locked %}<small class="muted" title="Set by hand">✎</small>{% endif %}
+      </form>
+    </td>
+    <td class="num {{ 'pos' if t.amount > 0 }}">{{ t.amount|money(true) }}</td>
+    <td class="actions">
+      <details>
+        <summary>⋯</summary>
+        <div class="menu">
+          <a href="/rules?pattern={{ suggest(t.description)|urlencode }}&category_id={{ t.category_id or '' }}&direction={{ 'in' if t.amount > 0 else 'out' }}">Make rule</a>
+          <form method="post" action="/transactions/{{ t.id }}/note">
+            <input type="hidden" name="next" value="{{ here }}">
+            <input name="note" value="{{ t.note or '' }}" placeholder="note"><button class="small">save</button>
+          </form>
+          <form method="post" action="/transactions/{{ t.id }}/delete" onsubmit="return confirm('Delete this transaction?')">
+            <input type="hidden" name="next" value="{{ here }}"><button class="link danger">delete</button>
+          </form>
+        </div>
+      </details>
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No transactions match.</td></tr>
+  {% endfor %}
+</table>
+</div>
+{% endblock %}

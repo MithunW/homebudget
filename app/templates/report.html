@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+{% set r = report %}
+<div class="row-between">
+  <div>
+    <h1>{{ title }}</h1>
+    <p class="muted">{{ r.start|nice_date }} → {{ r.end|nice_date }}{% if is_open %} (open){% endif %} · {{ r.tx_count }} transactions
+    {% if prev_period %} · compared with {{ prev_period.name }}{% endif %}</p>
+  </div>
+  <a class="button secondary" href="/export.csv?start={{ r.start }}&end={{ r.end }}">Export CSV</a>
+</div>
+
+<section class="tiles">
+  <div class="tile"><span>Income</span><strong class="pos">{{ r.income_total|money }}</strong></div>
+  <div class="tile"><span>Spending</span><strong>{{ r.expense_total|money }}</strong></div>
+  <div class="tile"><span>Saved</span><strong class="{{ 'pos' if r.savings >= 0 else 'neg' }}">{{ r.savings|money }}</strong>
+    {% if r.savings_rate is not none %}<small>{{ r.savings_rate }}% of income</small>{% endif %}</div>
+</section>
+
+{% if r.uncategorised %}
+<p class="warn"><a href="/transactions?start={{ r.start }}&end={{ r.end }}&category=none">{{ r.uncategorised }} uncategorised transactions</a> — totals are a best guess until you sort them.</p>
+{% endif %}
+{% if r.transfer_count and (r.transfer_net > 5000 or r.transfer_net < -5000) %}
+<p class="warn">Card payments don't net to zero ({{ r.transfer_net|money(true) }}). Usually one side isn't imported yet — e.g. the Lloyds payment to Amex is in, but the Amex statement covering it isn't. It's excluded from totals either way.</p>
+{% endif %}
+
+<section class="card">
+  <h2>Spending by category</h2>
+  {% if not r.expenses %}<p class="muted">Nothing yet. <a href="/import">Import some transactions.</a></p>{% endif %}
+  <table class="bars">
+    {% for g in r.expenses %}
+    <tr>
+      <td class="label"><a href="/transactions?start={{ r.start }}&end={{ r.end }}&category={{ g.category_id }}">{{ g.name }}</a></td>
+      <td class="barcell"><div class="bar" style="width: {{ g.pct }}%"></div></td>
+      <td class="num">{{ g.total|money }}{% if g.share is not none %}<small class="muted"> {{ g.share }}%</small>{% endif %}</td>
+      {% if r.previous %}
+      <td class="num delta {{ 'up' if g.delta and g.delta > 0 else 'down' if g.delta and g.delta < 0 else '' }}">
+        {% if g.delta is none %}new{% else %}{{ g.delta|money(true) }}{% endif %}</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </table>
+  {% if r.previous %}<p class="muted small">Right column: change vs previous period (red = spent more).</p>{% endif %}
+</section>
+
+<section class="card">
+  <h2>Income</h2>
+  <table>
+    {% for g in r.income %}
+    <tr><td><a href="/transactions?start={{ r.start }}&end={{ r.end }}&category={{ g.category_id }}">{{ g.name }}</a></td>
+        <td class="num pos">{{ g.total|money }}</td></tr>
+    {% else %}<tr><td class="muted">No income in this period yet.</td></tr>{% endfor %}
+  </table>
+</section>
+
+{% if is_open %}
+<section class="card">
+  <h2>Close this period</h2>
+  <p class="muted">Pick the end date (e.g. the day before payday). Everything from {{ r.start|nice_date }} to that date is frozen as one period, and a new one starts the day after.</p>
+  <form method="post" action="/periods/close" class="inline-form">
+    <label>End date <input type="date" name="end_date" value="{{ today }}" min="{{ r.start }}" required></label>
+    <label>Name (optional) <input name="name" placeholder="e.g. November 2026"></label>
+    <button>Close period</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Latest transaction per account</h2>
+  <p class="muted small">If one is stale, that account needs an import.</p>
+  <table>{% for a in last_import %}<tr><td>{{ a.name }}</td><td class="num">{{ a.last_date|nice_date if a.last_date else 'never' }}</td></tr>{% endfor %}</table>
+</section>
+{% endif %}
+{% endblock %}

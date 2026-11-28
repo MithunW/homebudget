@@ -1,0 +1,9 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    # Bound to localhost only: reach it from other devices via `tailscale serve`, not the LAN.
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./data:/data

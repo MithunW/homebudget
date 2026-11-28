@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Periods</h1>
+<div class="card">
+  <table>
+    <thead><tr><th>Period</th><th class="num">Income</th><th class="num">Spending</th><th class="num">Saved</th><th></th></tr></thead>
+    {% for it in items %}
+    <tr>
+      <td><a href="/periods/{{ it.p.id }}">{{ it.p.name }}</a><br><small class="muted">{{ it.p.start_date|nice_date }} → {{ it.p.end_date|nice_date }}{% if it.r.uncategorised %} · {{ it.r.uncategorised }} uncategorised{% endif %}</small></td>
+      <td class="num pos">{{ it.r.income_total|money }}</td>
+      <td class="num">{{ it.r.expense_total|money }}</td>
+      <td class="num {{ 'pos' if it.r.savings >= 0 else 'neg' }}">{{ it.r.savings|money }}{% if it.r.savings_rate is not none %}<br><small>{{ it.r.savings_rate }}%</small>{% endif %}</td>
+      <td><form method="post" action="/periods/{{ it.p.id }}/delete" onsubmit="return confirm('Remove this period? Transactions stay.')"><button class="link danger">remove</button></form></td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">No closed periods yet. Close the current one from the <a href="/">Now</a> page.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+
+<div class="card">
+  <h2>Add a past period</h2>
+  <p class="muted small">For back-filling history (e.g. months you migrated from Excel). Periods can overlap — they're just saved date ranges.</p>
+  <form method="post" action="/periods" class="inline-form">
+    <label>Start <input type="date" name="start_date" required></label>
+    <label>End <input type="date" name="end_date" required></label>
+    <label>Name <input name="name" placeholder="optional"></label>
+    <button>Add</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Any date range</h2>
+  <form method="get" action="/report" class="inline-form">
+    <label>Start <input type="date" name="start" required></label>
+    <label>End <input type="date" name="end" required></label>
+    <button class="secondary">View report</button>
+  </form>
+</div>
+{% endblock %}

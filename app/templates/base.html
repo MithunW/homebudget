@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Home Budget{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+{% if user %}
+<header class="top">
+  <a class="brand" href="/">Home Budget</a>
+  <nav>
+    <a href="/">Now</a>
+    <a href="/transactions">Transactions</a>
+    <a href="/import">Import</a>
+    <a href="/periods">Periods</a>
+    <a href="/rules">Rules</a>
+    <a href="/settings">Settings</a>
+    <form method="post" action="/logout" class="inline"><button class="link">Log out</button></form>
+  </nav>
+</header>
+{% endif %}
+<main>
+  {% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>
