@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row-between">
+  <h1>Bank sync</h1>
+  {% if linked %}
+  <form method="post" action="/sync/run"><button>Sync now</button></form>
+  {% endif %}
+</div>
+<p class="muted">Pulls transactions from your banks via an open banking provider that speaks
+  <a href="https://www.simplefin.org/" target="_blank" rel="noopener">SimpleFIN</a> (e.g. Synci or Lunch Flow).
+  Nothing runs automatically — press <b>Sync now</b> whenever you want new transactions. Already-imported ones are skipped.</p>
+
+{% if links %}
+<div class="card">
+  <h2>Accounts</h2>
+  <p class="muted small">Pick the local account each bank account feeds into. Leave it on “don't sync” to ignore one.
+    <b>From</b> stops it importing anything you've already got (e.g. from CSVs).</p>
+  {% for l in links %}
+  <form method="post" action="/sync/links/{{ l.id }}" class="link-row">
+    <div class="link-name">
+      <b>{{ l.remote_name }}</b><br>
+      <small class="muted">{{ l.conn_name or l.source_name }}{% if l.balance is not none %} · balance {{ l.balance|money }}{% endif %}
+        {% if l.last_synced_at %} · synced {{ l.last_synced_at }}{% endif %}</small>
+    </div>
+    <div class="inline-form compact">
+      <select name="account_id">
+        <option value="">— don't sync —</option>
+        {% for a in accounts if not a.archived %}<option value="{{ a.id }}" {{ 'selected' if l.account_id == a.id }}>{{ a.name }}</option>{% endfor %}
+      </select>
+      <label class="small">From <input type="date" name="sync_from" value="{{ defaults[l.id] }}"></label>
+      <label class="check small"><input type="checkbox" name="flip_sign" value="1" {{ 'checked' if l.flip_sign }}> flip sign</label>
+      <button class="small secondary">Save</button>
+      {% if l.account_id %}<a class="small" href="/sync/links/{{ l.id }}/preview">check</a>{% endif %}
+    </div>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Providers</h2>
+  {% for s in sources %}
+  <div class="row-between source">
+    <div><b>{{ s.name }}</b> <small class="muted">{{ host(s) }} · added {{ s.created_at[:10] }}{% if s.last_sync_at %} · last sync {{ s.last_sync_at }}{% endif %}</small>
+      {% if s.last_error %}<br><small class="error">{{ s.last_error }}</small>{% endif %}</div>
+    <div class="inline-form compact">
+      <form method="post" action="/sync/sources/{{ s.id }}/refresh"><button class="small secondary">Refresh accounts</button></form>
+      <form method="post" action="/sync/sources/{{ s.id }}/delete" onsubmit="return confirm('Remove {{ s.name }}? Imported transactions stay.')"><button class="link danger small">remove</button></form>
+    </div>
+  </div>
+  {% else %}
+  <p class="muted">None connected yet.</p>
+  {% endfor %}
+
+  <h3>Connect a provider</h3>
+  <ol class="small">
+    <li>Sign up with a UK open banking provider that offers a <b>SimpleFIN</b> destination — e.g. Synci or Lunch Flow.</li>
+    <li>In the provider, connect each bank (you'll log in on the bank's own page/app): Lloyds, Amex, Barclaycard.</li>
+    <li>Create a SimpleFIN destination/setup token there and paste it below. Tokens are single-use.</li>
+  </ol>
+  <form method="post" action="/sync/sources" class="stack">
+    <label>Name <input name="name" placeholder="e.g. Synci"></label>
+    <label>SimpleFIN setup token <textarea name="setup_token" rows="3" required autocomplete="off" spellcheck="false"></textarea></label>
+    <button>Connect</button>
+  </form>
+</div>
+{% endblock %}

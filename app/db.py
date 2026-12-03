@@ -51,6 +51,24 @@ CREATE TABLE IF NOT EXISTS periods(
   start_date TEXT NOT NULL, end_date TEXT NOT NULL,
   CHECK(end_date >= start_date));
 
+-- Bank sync via SimpleFIN (Synci, Lunch Flow, ...). access_url embeds credentials:
+-- it lives in the same file as the transactions it unlocks, never shown in the UI.
+CREATE TABLE IF NOT EXISTS sync_sources(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, access_url TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_sync_at TEXT, last_error TEXT);
+
+CREATE TABLE IF NOT EXISTS sync_links(
+  id INTEGER PRIMARY KEY,
+  source_id INTEGER NOT NULL REFERENCES sync_sources(id) ON DELETE CASCADE,
+  remote_id TEXT NOT NULL, remote_name TEXT, conn_name TEXT, currency TEXT,
+  balance INTEGER, balance_date TEXT,
+  account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,  -- NULL = not synced
+  sync_from TEXT,                                  -- ignore transactions before this date
+  flip_sign INTEGER NOT NULL DEFAULT 0,
+  last_synced_at TEXT,
+  UNIQUE(source_id, remote_id));
+
 CREATE TABLE IF NOT EXISTS pending_imports(
   token TEXT PRIMARY KEY, account_id INTEGER NOT NULL, filename TEXT,
   raw TEXT NOT NULL, use_category_column INTEGER NOT NULL DEFAULT 0,

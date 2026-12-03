@@ -152,7 +152,8 @@ def test_full_flow(client):
     with db.session() as conn:
         assert conn.execute("SELECT category_id FROM transactions WHERE id = ?", (tid,)).fetchone()[0] == cat["Shopping"]
 
-    # close period, dashboard rolls forward
+    # close period, dashboard rolls forward (seed an earlier period so the test doesn't depend on today's date)
+    client.post("/periods", data={"start_date": "2026-10-01", "end_date": "2026-10-31", "name": "October"})
     client.post("/periods/close", data={"end_date": "2026-11-27"})
     with db.session() as conn:
         assert reports.open_period_start(conn) == "2026-11-28"
@@ -164,7 +165,7 @@ def test_full_flow(client):
                 "/transactions/new", "/report?start=2026-11-01&end=2026-11-30", "/export.csv"]:
         assert client.get(url).status_code == 200, url
     with db.session() as conn:
-        pid = conn.execute("SELECT id FROM periods").fetchone()[0]
+        pid = conn.execute("SELECT id FROM periods ORDER BY end_date DESC").fetchone()[0]
     assert "Spending by category" in client.get(f"/periods/{pid}").text
 
     # manual add

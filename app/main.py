@@ -14,8 +14,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import db, reports
+from . import db, reports, simplefin, sync
 from .auth import RequireLogin, hash_password, secret_key, user_count, verify_password
+from .ingest import insert_rows
 from .parsers import ParseError, decode, parse_csv
 from .rules import categorise, load_rules, reapply, suggest_pattern
 
@@ -392,33 +393,7 @@ def import_confirm(request: Request, token: str):
             return redirect("/import", f"Couldn't read that file: {e}", request)
         if not p:
             return redirect("/import", "That upload expired — please upload again.", request)
-        rules = load_rules(conn)
-        cats = {r["name"].lower(): r["id"] for r in conn.execute("SELECT id, name FROM categories")}
-        cur = conn.execute("INSERT INTO imports(account_id, filename, imported_by) VALUES (?, ?, ?)",
-                           (acct["id"], p["filename"], request.session.get("user")))
-        import_id = cur.lastrowid
-        added = skipped = 0
-        for r in result.rows:
-            locked = 0
-            if r.category:  # migrating a spreadsheet with its own categories
-                key = r.category.strip().lower()
-                if key not in cats:
-                    kind = "income" if r.amount > 0 else "expense"
-                    cats[key] = conn.execute("INSERT INTO categories(name, kind) VALUES (?, ?)",
-                                             (r.category.strip(), kind)).lastrowid
-                cid, locked = cats[key], 1
-            else:
-                cid = categorise(rules, r.description, r.amount, acct["id"])
-            cur = conn.execute(
-                "INSERT OR IGNORE INTO transactions(account_id, date, description, amount, category_id, "
-                "category_locked, fingerprint, import_id, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (acct["id"], r.date.isoformat(), r.description, r.amount, cid, locked, r.fingerprint,
-                 import_id, request.session.get("user")))
-            if cur.rowcount:
-                added += 1
-            else:
-                skipped += 1
-        conn.execute("UPDATE imports SET added = ?, skipped = ? WHERE id = ?", (added, skipped, import_id))
+        added, skipped = insert_rows(conn, acct["id"], result.rows, p["filename"], request.session.get("user"))
         conn.execute("DELETE FROM pending_imports WHERE token = ?", (token,))
     return redirect(f"/transactions?category=none",
                     f"Imported {added} new transactions into {acct['name']} ({skipped} already there). "
@@ -557,3 +532,87 @@ def delete_category(request: Request, cid: int):
     with db.session() as conn:
         conn.execute("DELETE FROM categories WHERE id = ?", (cid,))
     return redirect("/settings", "Category deleted; its transactions are now uncategorised.", request)
+
+
+# ---------------------------------------------------------------- bank sync (SimpleFIN)
+
+@app.get("/sync", response_class=HTMLResponse)
+def sync_page(request: Request):
+    with db.session() as conn:
+        sources = conn.execute("SELECT * FROM sync_sources ORDER BY id").fetchall()
+        links = conn.execute(
+            "SELECT l.*, s.name AS source_name FROM sync_links l JOIN sync_sources s ON s.id = l.source_id "
+            "ORDER BY l.account_id IS NULL, s.id, l.conn_name, l.remote_name").fetchall()
+        lk = lookups(conn)
+        defaults = {l["id"]: l["sync_from"] or sync.default_sync_from(conn, l["account_id"]) for l in links}
+    return render(request, "sync.html", sources=sources, links=links, defaults=defaults,
+                  host=lambda s: simplefin.display_host(s["access_url"]),
+                  linked=sum(1 for l in links if l["account_id"]), **lk)
+
+
+@app.post("/sync/sources")
+def add_sync_source(request: Request, name: str = Form(""), setup_token: str = Form(...)):
+    with db.session() as conn:
+        try:
+            sync.add_source(conn, name, setup_token)
+        except simplefin.SimpleFINError as e:
+            return redirect("/sync", f"Couldn't add that source: {e}", request)
+    return redirect("/sync", "Connected. Now choose which local account each bank account feeds into.", request)
+
+
+@app.post("/sync/sources/{sid}/refresh")
+def refresh_sync_source(request: Request, sid: int):
+    with db.session() as conn:
+        errors = sync.refresh_accounts(conn, sid)
+    return redirect("/sync", ("Provider says: " + "; ".join(errors)) if errors else "Account list refreshed.", request)
+
+
+@app.post("/sync/sources/{sid}/delete")
+def delete_sync_source(request: Request, sid: int):
+    with db.session() as conn:
+        conn.execute("DELETE FROM sync_sources WHERE id = ?", (sid,))
+    return redirect("/sync", "Source removed. Already-imported transactions are kept. Also revoke access at the provider.", request)
+
+
+@app.post("/sync/links/{lid}")
+def save_sync_link(request: Request, lid: int, account_id: str = Form(""), sync_from: str = Form(""),
+                   flip_sign: str = Form("")):
+    with db.session() as conn:
+        aid = int(account_id) if account_id else None
+        conn.execute("UPDATE sync_links SET account_id = ?, sync_from = ?, flip_sign = ? WHERE id = ?",
+                     (aid, sync_from or (sync.default_sync_from(conn, aid) if aid else None), 1 if flip_sign else 0, lid))
+    if aid:
+        return redirect(f"/sync/links/{lid}/preview", "Saved. Check the signs below: purchases should be negative.", request)
+    return redirect("/sync", "Saved — this account won't be synced.", request)
+
+
+@app.get("/sync/links/{lid}/preview", response_class=HTMLResponse)
+def preview_sync_link(request: Request, lid: int):
+    with db.session() as conn:
+        try:
+            link, rows, errors = sync.preview_link(conn, lid)
+        except simplefin.SimpleFINError as e:
+            return redirect("/sync", str(e), request)
+        acct = conn.execute("SELECT * FROM accounts WHERE id = ?", (link["account_id"],)).fetchone() if link["account_id"] else None
+    money_in = sum(1 for r in rows if r.amount > 0)
+    sign_warning = bool(acct and acct["kind"] == "credit" and rows and money_in > len(rows) / 2)
+    return render(request, "sync_preview.html", link=link, rows=rows[:40], errors=errors, acct=acct,
+                  sign_warning=sign_warning)
+
+
+@app.post("/sync/links/{lid}/flip")
+def flip_sync_link(request: Request, lid: int):
+    with db.session() as conn:
+        conn.execute("UPDATE sync_links SET flip_sign = 1 - flip_sign WHERE id = ?", (lid,))
+    return redirect(f"/sync/links/{lid}/preview", "Sign flipped for this account.", request)
+
+
+@app.post("/sync/run")
+def run_sync_now(request: Request):
+    with db.session() as conn:
+        res = sync.run_sync(conn, request.session.get("user"))
+    parts = [f"{name}: +{n}" for name, n in res.per_account]
+    msg = f"Synced {res.added} new transactions" + (f" ({', '.join(parts)})" if parts else "") + "."
+    if res.errors:
+        msg += " Problems: " + " | ".join(res.errors)
+    return redirect("/transactions?category=none" if res.added else "/sync", msg, request)

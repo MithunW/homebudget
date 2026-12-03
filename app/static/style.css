@@ -73,3 +73,8 @@ code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
   .tx .num { font-size: .9em; }
 }
 td.actions summary { list-style: none; padding: 0 4px; } td.actions summary::-webkit-details-marker { display: none; }
+.link-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.link-row:last-of-type { border-bottom: 0; }
+.link-name { min-width: 200px; }
+.source { padding: 8px 0; border-bottom: 1px solid var(--line); }
+textarea { font: inherit; font-family: ui-monospace, monospace; font-size: .85em; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); width: 100%; }

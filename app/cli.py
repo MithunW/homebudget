@@ -2,6 +2,7 @@
   python -m app.cli adduser <username>        # prompts for password
   python -m app.cli passwd <username>
   python -m app.cli backup <dest.db>
+  python -m app.cli sync                      # pull from linked banks (for cron, if you want it automatic)
 """
 import getpass
 import sqlite3
@@ -13,6 +14,16 @@ from .auth import hash_password
 
 def main(argv: list[str]) -> int:
     db.init_db()
+    if argv[:1] == ["sync"]:
+        from .sync import run_sync
+        with db.session() as conn:
+            res = run_sync(conn, "cli")
+        print(f"Added {res.added}, skipped {res.skipped} duplicates.")
+        for name, n in res.per_account:
+            print(f"  {name}: +{n}")
+        for e in res.errors:
+            print(f"  ! {e}")
+        return 1 if res.errors and not res.added else 0
     if len(argv) < 2:
         print(__doc__)
         return 1
